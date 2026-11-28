@@ -47,17 +47,23 @@ jobs:
       - name: Check the wasm-bindgen pin
         run: grep -q "wasm-bindgen = \"=$WASM_BINDGEN_VERSION\"" bindings/wasm/Cargo.toml
       - run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: npm version equals the Cargo workspace version
+        run: bun bindings/wasm/scripts/check-version.mjs
+      - run: bindings/wasm/scripts/build.sh
+      # Same file list and same bytes per file as `npm pack` (package.json included, untouched).
+      - name: Pack
+        working-directory: bindings/wasm/npm
+        run: |
+          bun pm pack --dry-run
+          bun pm pack --destination "$RUNNER_TEMP"
+      # KEM-442: test-package.sh checks the tarball as a consumer installs it with npm and runs it
+      # on Node (engines node>=18); swapping in Bun here would test something users do not run.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.11.0"
-      - name: npm version equals the Cargo workspace version
-        run: node bindings/wasm/scripts/check-version.mjs
-      - run: bindings/wasm/scripts/build.sh
-      - name: npm pack
-        working-directory: bindings/wasm/npm
-        run: |
-          npm pack --dry-run
-          npm pack --pack-destination "$RUNNER_TEMP"
       # The packed tarball, installed in a clean project: types, then the 18 vectors in
       # Node and in headless Chrome. Node 22 first, then the oldest supported line.
       - run: bindings/wasm/scripts/test-package.sh "$RUNNER_TEMP"/kembec-facturacion-electronica-sunat-sdk-*.tgz

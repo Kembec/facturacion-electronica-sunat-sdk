@@ -150,21 +150,27 @@ jobs:
       - name: Check the wasm-bindgen pin
         run: grep -q "wasm-bindgen = \"=$WASM_BINDGEN_VERSION\"" bindings/wasm/Cargo.toml
       - run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: "22.11.0"
+          bun-version: "1.4.4"
       - name: npm version equals the Cargo workspace version, and the tag
         run: |
           tag=""
           case "$GITHUB_REF" in refs/tags/*) tag="$GITHUB_REF_NAME" ;; esac
-          node bindings/wasm/scripts/check-version.mjs $tag
+          bun bindings/wasm/scripts/check-version.mjs $tag
       - run: bindings/wasm/scripts/build.sh
-      - name: npm pack
+      # Same file list and same bytes per file as `npm pack` (package.json included, untouched).
+      - name: Pack
         working-directory: bindings/wasm/npm
         run: |
           mkdir "$RUNNER_TEMP/npm"
-          npm pack --dry-run
-          npm pack --pack-destination "$RUNNER_TEMP/npm"
+          bun pm pack --dry-run
+          bun pm pack --destination "$RUNNER_TEMP/npm"
+      # KEM-442: test-package.sh checks the tarball as a consumer installs it with npm and runs it
+      # on Node (engines node>=18); swapping in Bun here would test something users do not run.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.11.0"
       - name: The tarball passes the vectors in Node 22 and headless Chrome
         run: bindings/wasm/scripts/test-package.sh "$RUNNER_TEMP"/npm/*.tgz
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
